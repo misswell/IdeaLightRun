@@ -153,8 +153,14 @@ struct RootView: View {
                 .navigationSplitViewColumnWidth(min: 360, ideal: 460)
         } detail: {
             ConfigurationDetailView(store: store)
+                // 顶栏操作行（Run/Stop/Restart/热更新）与标签页选择器、控制台工具条
+                // 的最小宽度约 570；低于它会向右溢出被窗口裁掉。
+                .navigationSplitViewColumnWidth(min: 580, ideal: 680)
         }
-        .frame(minWidth: 1000, minHeight: 620)
+        // 窗口最小宽度必须盖住三栏最小宽度之和（190 + 360 + 580 + 分隔线），
+        // 否则 NavigationSplitView 会把左栏压到 190 以下，列表左侧的图标和
+        // 项目名开头被裁掉。
+        .frame(minWidth: 1140, minHeight: 620)
         .fileImporter(
             isPresented: $showImporter,
             allowedContentTypes: [.folder],
@@ -230,15 +236,21 @@ struct SidebarView: View {
                     HStack(spacing: 8) {
                         // 有活动就把文件夹换成状态点：左栏是扫视用的，
                         // 「哪个项目在跑、哪个出过事」要一眼可见（§50）。
-                        if let activity = store.activity(forProject: project.id).presentation {
-                            Circle()
-                                .fill(activity.color)
-                                .frame(width: 8, height: 8)
-                                .help(activity.title)
-                        } else {
-                            Image(systemName: "folder")
-                                .foregroundStyle(.secondary)
+                        // 图标固定在 16pt 槽里且不参与压缩：左栏压到最小宽度时
+                        // 只允许项目名截断，图标必须留在视野里。
+                        Group {
+                            if let activity = store.activity(forProject: project.id).presentation {
+                                Circle()
+                                    .fill(activity.color)
+                                    .frame(width: 8, height: 8)
+                                    .help(activity.title)
+                            } else {
+                                Image(systemName: "folder")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .frame(width: 16)
+                        .fixedSize()
                         VStack(alignment: .leading, spacing: 2) {
                             Text(project.name)
                                 .lineLimit(1)
@@ -247,6 +259,7 @@ struct SidebarView: View {
                             subtitle(for: project)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .tag(project.id)
                     .contextMenu {
                         Button("构建项目") { store.build(projectID: project.id, kind: .build) }
@@ -1165,6 +1178,8 @@ struct ConfigurationDetailView: View {
             .help(model?.isActiveBuildPhase == true ? "终止 Maven 构建" : "发送 SIGTERM")
             .disabled(!stopEnabled)
 
+            // 正在停止时 Restart 本来就禁用，让「强制结束」顶替它的位置：
+            // 顶栏按钮数量不变，最小窗口宽度下不会把右栏撑出窗口。
             if model?.state == .stopping {
                 Button(role: .destructive) {
                     store.forceKill(configKey: config.uniqueKey, projectID: project.id)
@@ -1172,18 +1187,17 @@ struct ConfigurationDetailView: View {
                     Label("Force Kill", systemImage: "xmark.octagon.fill")
                 }
                 .help("强制结束（SIGKILL）")
+            } else {
+                Button {
+                    store.restart(configKey: config.uniqueKey, projectID: project.id)
+                    detailTab = .console
+                } label: {
+                    Label("Restart", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .help("停止旧进程后重新编译启动")
+                .disabled(model == nil || model?.isBuilding == true)
             }
-
-            Button {
-                store.restart(configKey: config.uniqueKey, projectID: project.id)
-                detailTab = .console
-            } label: {
-                Label("Restart", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .keyboardShortcut("r", modifiers: [.command, .shift])
-            .help("停止旧进程后重新编译启动")
-            .disabled(model == nil || model?.isBuilding == true)
-            .disabled(model?.state == .stopping)
 
             if config.type == .application || config.type == .springBoot {
                 hotReloadHeaderToggle(config: config, project: project)
