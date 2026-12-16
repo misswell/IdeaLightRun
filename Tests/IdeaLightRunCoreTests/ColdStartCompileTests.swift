@@ -171,6 +171,55 @@ final class ColdStartCompileTests: XCTestCase {
         XCTAssertTrue(merged.contains("-DincludeScope=compile"))
     }
 
+    /// 项目设置 Always update snapshots 打开后：所有 Maven 调用用 -U 代替 -nsu。
+    func testAlwaysUpdateSnapshotsUsesUpdateFlag() {
+        let mvnw = URL(fileURLWithPath: "/tmp/proj/mvnw")
+        XCTAssertEqual(
+            MavenBuildService.compileArguments(
+                mavenExecutable: mvnw,
+                noSnapshotUpdates: true,
+                scope: "app",
+                alwaysUpdateSnapshots: true
+            ),
+            ["-U", "-DskipTests", "-pl", "app", "-am", "compile"]
+        )
+        let system = MavenBuildService.classpathArguments(
+            mavenExecutable: URL(fileURLWithPath: "/usr/local/bin/mvn"),
+            noSnapshotUpdates: true,
+            scope: .runtime,
+            lifecyclePhase: nil,
+            moduleScope: nil,
+            outputFile: URL(fileURLWithPath: "/tmp/cp.txt"),
+            alwaysUpdateSnapshots: true
+        )
+        XCTAssertEqual(system.prefix(2), ["-B", "-U"])
+        XCTAssertFalse(system.contains("-nsu"))
+    }
+
+    /// workspace.xml 勾选 Always update snapshots 后，启动流水线真的把 -U 交给 Maven。
+    func testWorkspaceMavenSettingReachesMavenInvocation() async throws {
+        try requireJDK()
+        let idea = project.root.appendingPathComponent(".idea", isDirectory: true)
+        try FileManager.default.createDirectory(at: idea, withIntermediateDirectories: true)
+        try """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <project version="4">
+          <component name="MavenImportPreferences">
+            <option name="generalSettings">
+              <MavenGeneralSettings>
+                <option name="alwaysUpdateSnapshots" value="true" />
+              </MavenGeneralSettings>
+            </option>
+          </component>
+        </project>
+        """.write(to: idea.appendingPathComponent("workspace.xml"), atomically: true, encoding: .utf8)
+
+        _ = try await prepare("WithoutProvided")
+        let invocation = try XCTUnwrap(project.invocations.first)
+        XCTAssertEqual(invocation.first, "-U", "项目设置应把 -nsu 换成 -U：\(invocation)")
+        XCTAssertFalse(invocation.contains("-nsu"))
+    }
+
     /// 系统 mvn 走 -B 降噪，mvnw 自带输出不加。
     func testSystemMavenGetsBatchFlag() {
         let arguments = MavenBuildService.classpathArguments(

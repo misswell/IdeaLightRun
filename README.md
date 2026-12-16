@@ -99,8 +99,8 @@ Compound 按 IDEA 的语义启动：成员按配置里保存的顺序逐个准�
 
 | 动作 | Maven | Gradle | 用途 |
 | --- | --- | --- | --- |
-| 构建（⌘F9） | `mvn -B -nsu -DskipTests compile`，整个 reactor | `gradle --console=plain --no-daemon classes` | 增量编译 |
-| 重新构建（⇧⌘F9） | `mvn -B -nsu -DskipTests clean compile` | `gradle --console=plain --no-daemon clean classes` | 清空产物后全量 |
+| 构建（⌘F9） | `mvn -B -nsu -DskipTests compile`，整个 reactor（项目勾选 Always update snapshots 时为 `-U`） | `gradle --console=plain --no-daemon classes` | 增量编译 |
+| 重新构建（⇧⌘F9） | `mvn -B -nsu -DskipTests clean compile`（同上） | `gradle --console=plain --no-daemon clean classes` | 清空产物后全量 |
 | 清理 | `mvn -B clean` | `gradle --console=plain --no-daemon clean` | 只删产物，不编译 |
 
 - 用项目自己的 `mvnw` 时不加 `-B`（wrapper 自带进度输出）；有 `gradlew` 时优先用它，否则依次找 `GRADLE_HOME`、`PATH`、Homebrew / MacPorts / SDKMAN 常见位置和 `~/.gradle/wrapper/dists` 里的发行版
@@ -196,7 +196,7 @@ Compound 按 IDEA 的语义启动：成员按配置里保存的顺序逐个准�
 
 **启动后立刻退出（状态 `已退出 (N)`）。** 看控制台第一条 stderr 输出，通常是 Main Class、Working Directory 或端口冲突。本应用不猜失败原因，也绝不伪造退出码。
 
-**SNAPSHOT 依赖不是最新的。** 启动 Application / Spring Boot 前解析 classpath 时，Maven 固定带 `-nsu`：跳过逐仓库的 SNAPSHOT metadata 检查，优先用 `~/.m2` 已有依赖（与 IDEA 点 Run 的行为一致）。直接 Run Maven 配置时按配置自身参数执行，不额外追加 `-nsu`。想强制拉最新快照，在 IDEA 或命令行执行一次 `mvn -U` 即可，应用本身不提供刷新开关。本地缺失的依赖仍会正常首次下载。
+**SNAPSHOT 依赖不是最新的。** 启动 Application / Spring Boot 前解析 classpath、构建、JUnit 与 Before Launch 任务默认给 Maven 带 `-nsu`：跳过逐仓库的 SNAPSHOT metadata 检查，优先用 `~/.m2` 已有依赖（与 IDEA 点 Run 的行为一致）。想强制拉最新快照，在 IDEA 里勾选 Settings ▸ Build Tools ▸ Maven ▸ **Always update snapshots**（写入 `.idea/workspace.xml` 的 `MavenImportPreferences`），IdeaLightRun 会读取该设置并把 `-nsu` 换成 `-U`；或者直接在命令行执行一次 `mvn -U`。直接 Run Maven 配置时按配置自身参数执行（配置里的 Always update snapshots 会翻译成 `-U`）。本地缺失的依赖仍会正常首次下载。
 
 **classpath 看着不对。** 解析结果有缓存，按 fingerprint（pom / `.mvn` / wrapper / `settings.xml` / JDK）自动失效（§19/§57）。界面没有「清除缓存」按钮，需要时手工删除 `~/Library/Caches/IdeaLightRun/projects/<项目hash>/maven/<模块hash>/` 下的 `classpath.json` 与 `classpath-maven-<scope>.txt`，下次启动重新解析。
 

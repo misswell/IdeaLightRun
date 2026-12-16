@@ -9,12 +9,14 @@ final class ProjectBuildTests: XCTestCase {
     private func arguments(
         _ kind: ProjectBuildKind,
         executableName: String = "mvn",
-        noSnapshotUpdates: Bool = true
+        noSnapshotUpdates: Bool = true,
+        alwaysUpdateSnapshots: Bool = false
     ) -> [String] {
         MavenBuildService.projectBuildArguments(
             mavenExecutable: URL(fileURLWithPath: "/usr/local/bin/\(executableName)"),
             noSnapshotUpdates: noSnapshotUpdates,
-            kind: kind
+            kind: kind,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
         )
     }
 
@@ -49,6 +51,18 @@ final class ProjectBuildTests: XCTestCase {
         XCTAssertEqual(
             arguments(.rebuild, noSnapshotUpdates: false),
             ["-B", "-DskipTests", "clean", "compile"]
+        )
+    }
+
+    /// IDEA 项目设置 Always update snapshots：-U 取代 -nsu；mvnw 仍然不加 -B。
+    func testAlwaysUpdateSnapshotsReplacesNoSnapshotUpdates() {
+        XCTAssertEqual(
+            arguments(.build, alwaysUpdateSnapshots: true),
+            ["-B", "-U", "-DskipTests", "compile"]
+        )
+        XCTAssertEqual(
+            arguments(.rebuild, executableName: "mvnw", alwaysUpdateSnapshots: true),
+            ["-U", "-DskipTests", "clean", "compile"]
         )
     }
 

@@ -56,6 +56,8 @@ public struct ScanResult: Equatable, Codable, Sendable {
     public var projectJDKName: String?
     public var modules: [ProjectModule]
     public var diagnostics: [ScanDiagnostic]
+    /// .idea/workspace.xml 里的项目级 Maven 设置（Always update snapshots）。
+    public var mavenSettings: ProjectMavenSettings
 
     public init(
         projectRoot: URL,
@@ -64,7 +66,8 @@ public struct ScanResult: Equatable, Codable, Sendable {
         buildSystem: BuildSystemDetection,
         projectJDKName: String?,
         modules: [ProjectModule],
-        diagnostics: [ScanDiagnostic] = []
+        diagnostics: [ScanDiagnostic] = [],
+        mavenSettings: ProjectMavenSettings = ProjectMavenSettings()
     ) {
         self.projectRoot = projectRoot
         self.configurations = configurations
@@ -73,6 +76,7 @@ public struct ScanResult: Equatable, Codable, Sendable {
         self.projectJDKName = projectJDKName
         self.modules = modules
         self.diagnostics = diagnostics
+        self.mavenSettings = mavenSettings
     }
 }
 
@@ -113,11 +117,13 @@ public struct IntelliJProjectScanner: Sendable {
         }
 
         // 优先级 4：.idea/workspace.xml
+        var mavenSettings = ProjectMavenSettings()
         let workspaceFile = projectRoot.appendingPathComponent(".idea/workspace.xml")
         if fm.fileExists(atPath: workspaceFile.path) {
             do {
                 let outcome = try WorkspaceRunConfigurationParser.parseOutcome(fileURL: workspaceFile)
                 found.append(contentsOf: outcome.configurations)
+                mavenSettings = outcome.mavenSettings
                 if let message = outcome.xmlErrorMessage {
                     diagnostics.append(ScanDiagnostic(
                         file: workspaceFile,
@@ -184,7 +190,8 @@ public struct IntelliJProjectScanner: Sendable {
                 }
                 if $0.file.path != $1.file.path { return $0.file.path < $1.file.path }
                 return $0.message < $1.message
-            }
+            },
+            mavenSettings: mavenSettings
         )
     }
 

@@ -29,6 +29,9 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
     /// 默认 -nsu：跳过 SNAPSHOT 远程更新检查，优先用 ~/.m2 已有依赖（IDEA 下载过的即命中）。
     /// 与 IDEA 点 Run 的行为一致；本地缺失的依赖仍会正常首次下载。
     public let noSnapshotUpdates: Bool
+    /// IDEA 项目设置 "Always update snapshots"：为 true 时用 `-U` 强制检查并更新 SNAPSHOT，
+    /// 覆盖默认的 `-nsu`。
+    public let alwaysUpdateSnapshots: Bool
 
     public init(
         projectRoot: URL,
@@ -36,7 +39,8 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
         mavenExecutable: URL,
         environment: [String: String],
         jdkMajorVersion: Int? = nil,
-        noSnapshotUpdates: Bool = true
+        noSnapshotUpdates: Bool = true,
+        alwaysUpdateSnapshots: Bool = false
     ) {
         self.projectRoot = projectRoot
         self.rootPomURL = rootPomURL
@@ -44,6 +48,7 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
         self.environment = environment
         self.jdkMajorVersion = jdkMajorVersion
         self.noSnapshotUpdates = noSnapshotUpdates
+        self.alwaysUpdateSnapshots = alwaysUpdateSnapshots
     }
 
     /// §15: 定位 Maven。见 `MavenLocator`：不能只查 PATH，GUI 从 Dock 启动时 PATH 不含用户安装的 Maven。
@@ -85,7 +90,8 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
             arguments: Self.projectBuildArguments(
                 mavenExecutable: mavenExecutable,
                 noSnapshotUpdates: noSnapshotUpdates,
-                kind: kind
+                kind: kind,
+                alwaysUpdateSnapshots: alwaysUpdateSnapshots
             ),
             handle: handle,
             log: log
@@ -470,7 +476,8 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
         let arguments = Self.compileArguments(
             mavenExecutable: mavenExecutable,
             noSnapshotUpdates: noSnapshotUpdates,
-            scope: scope
+            scope: scope,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
         )
         let status = try run(arguments: arguments, handle: handle, log: log)
         guard status == 0 else {
@@ -481,12 +488,14 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
     static func compileArguments(
         mavenExecutable: URL,
         noSnapshotUpdates: Bool,
-        scope: String?
+        scope: String?,
+        alwaysUpdateSnapshots: Bool = false
     ) -> [String] {
         styled(
             moduleFlags(scope: scope) + ["compile"],
             executable: mavenExecutable,
-            noSnapshotUpdates: noSnapshotUpdates
+            noSnapshotUpdates: noSnapshotUpdates,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
         )
     }
 
@@ -496,7 +505,8 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
         scope: MavenClasspathScope,
         lifecyclePhase: String?,
         moduleScope: String?,
-        outputFile: URL
+        outputFile: URL,
+        alwaysUpdateSnapshots: Bool = false
     ) -> [String] {
         var goals: [String] = []
         // §3.1: compile 只在同一次调用里出现一次。多模块的兄弟依赖（未 install 的
@@ -509,16 +519,23 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
         return styled(
             moduleFlags(scope: moduleScope) + goals,
             executable: mavenExecutable,
-            noSnapshotUpdates: noSnapshotUpdates
+            noSnapshotUpdates: noSnapshotUpdates,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
         )
     }
 
     static func projectBuildArguments(
         mavenExecutable: URL,
         noSnapshotUpdates: Bool,
-        kind: ProjectBuildKind
+        kind: ProjectBuildKind,
+        alwaysUpdateSnapshots: Bool = false
     ) -> [String] {
-        styled(kind.goalArguments, executable: mavenExecutable, noSnapshotUpdates: noSnapshotUpdates)
+        styled(
+            kind.goalArguments,
+            executable: mavenExecutable,
+            noSnapshotUpdates: noSnapshotUpdates,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
+        )
     }
 
     /// 两个 scope 各起一个 Maven 进程；reactor 标记不跨进程保留，
@@ -579,7 +596,8 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
             scope: scope,
             lifecyclePhase: lifecyclePhase,
             moduleScope: moduleScope,
-            outputFile: outputFile
+            outputFile: outputFile,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
         )
         let status = try run(arguments: arguments, handle: handle, log: log)
         guard status == 0 else {
@@ -645,17 +663,26 @@ public struct MavenBuildService: BuildSystemAdapter, Sendable {
     }
 
     private func mavenArguments(base: [String]) -> [String] {
-        Self.styled(base, executable: mavenExecutable, noSnapshotUpdates: noSnapshotUpdates)
+        Self.styled(
+            base,
+            executable: mavenExecutable,
+            noSnapshotUpdates: noSnapshotUpdates,
+            alwaysUpdateSnapshots: alwaysUpdateSnapshots
+        )
     }
 
-    /// mvnw 自带进度输出，系统 mvn 加 -B 减少噪音；-nsu 跳过 SNAPSHOT 远程更新检查。
+    /// mvnw 自带进度输出，系统 mvn 加 -B 减少噪音；默认 -nsu 跳过 SNAPSHOT 远程更新检查，
+    /// 项目设置勾选 Always update snapshots 时改用 -U 强制更新快照。
     private static func styled(
         _ arguments: [String],
         executable: URL,
-        noSnapshotUpdates: Bool
+        noSnapshotUpdates: Bool,
+        alwaysUpdateSnapshots: Bool
     ) -> [String] {
         var result = arguments
-        if noSnapshotUpdates {
+        if alwaysUpdateSnapshots {
+            result.insert("-U", at: 0)
+        } else if noSnapshotUpdates {
             result.insert("-nsu", at: 0)
         }
         if executable.lastPathComponent != "mvnw" {

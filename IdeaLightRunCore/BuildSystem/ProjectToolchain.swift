@@ -77,7 +77,8 @@ public struct ProjectToolchain: Sendable {
                     rootPomURL: detection.pomURL,
                     mavenExecutable: maven.executable,
                     environment: MavenBuildService.buildEnvironment(javaHome: jdk.home),
-                    jdkMajorVersion: jdk.majorVersion
+                    jdkMajorVersion: jdk.majorVersion,
+                    alwaysUpdateSnapshots: result.mavenSettings.alwaysUpdateSnapshots
                 )
             )
 
