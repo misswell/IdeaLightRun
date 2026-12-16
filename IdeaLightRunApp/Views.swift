@@ -264,6 +264,9 @@ struct SidebarView: View {
                         Button("移除", role: .destructive) { store.projectPendingRemoval = project }
                     }
                 }
+                .onMove { source, destination in
+                    store.moveProjects(fromOffsets: source, toOffset: destination)
+                }
             }
         }
         .listStyle(.sidebar)

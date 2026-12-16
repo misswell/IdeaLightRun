@@ -623,6 +623,22 @@ final class AppStore: ObservableObject {
         rescan(entryID: entry.id)
     }
 
+    /// 左栏拖动排序。`destination` 是移动前数组里的插入位置（SwiftUI onMove 语义），
+    /// 先摘出被拖动的行，再按删除后的偏移落位；顺序直接写回 projects.json。
+    func moveProjects(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let moving = source.compactMap { index in
+            projects.indices.contains(index) ? projects[index] : nil
+        }
+        guard !moving.isEmpty else { return }
+        let remaining = projects.enumerated()
+            .filter { !source.contains($0.offset) }
+            .map(\.element)
+        let insertAt = min(max(destination - source.filter { $0 < destination }.count, 0), remaining.count)
+        projects = remaining
+        projects.insert(contentsOf: moving, at: insertAt)
+        persistProjects()
+    }
+
     /// §P0-5: 移除项目前必须先停干净该项目拉起的所有进程：
     /// Stop 全部会话与项目级构建 → 等待落终态 → 仍存活则强杀 → 确认后再删除。
     /// 绝不能出现"项目删了、后台进程还在跑"。
