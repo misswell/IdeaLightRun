@@ -37,7 +37,9 @@ final class AppStore: ObservableObject {
 
     @Published private(set) var projects: [ProjectEntry] = []
     @Published var selectedProjectID: String?
-    @Published var selectedConfigurationKey: String?
+    /// 每个项目各自记住的中间启动项（键 = 项目路径，值 = 配置 uniqueKey）。
+    /// 切换项目时按项目恢复选中，且写盘持久化；配置被删或改名时回退到第一项。
+    @Published private(set) var configurationSelections: [String: String] = [:]
     @Published var alertMessage: String?
     /// 待确认移除的项目。移除会停掉该项目正在跑的服务，属于不可逆操作：
     /// 顶栏垃圾桶与侧栏右键菜单都先置这里，由 RootView 统一弹确认，
@@ -73,6 +75,9 @@ final class AppStore: ObservableObject {
     private static let detailModesURL = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("IdeaLightRun/detail-modes.json")
+    private static let configurationSelectionsURL = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("IdeaLightRun/config-selections.json")
 
     private var cancellables: Set<AnyCancellable> = []
 
@@ -86,10 +91,30 @@ final class AppStore: ObservableObject {
         loadHotReloadSettings()
         loadCommandLineSettings()
         loadDetailModes()
+        loadConfigurationSelections()
     }
 
     var selectedProject: ProjectEntry? {
         projects.first { $0.id == selectedProjectID }
+    }
+
+    /// 当前项目中间列表的选中项；没有记录或记录已失效时取第一项，使列表始终有可见选中。
+    var selectedConfigurationKey: String? {
+        get {
+            guard let projectID = selectedProjectID,
+                  let configurations = projects.first(where: { $0.id == projectID })?.result?.configurations else {
+                return nil
+            }
+            if let saved = configurationSelections[projectID],
+               configurations.contains(where: { $0.uniqueKey == saved }) {
+                return saved
+            }
+            return configurations.first?.uniqueKey
+        }
+        set {
+            guard let projectID = selectedProjectID else { return }
+            setSelectedConfiguration(newValue, for: projectID)
+        }
     }
 
     var selectedConfiguration: RunConfiguration? {
@@ -285,7 +310,7 @@ final class AppStore: ObservableObject {
             self?.run(configKey: configKey, projectID: project.id)
         }
         sessions[sessionID] = model
-        selectedConfigurationKey = configKey
+        setSelectedConfiguration(configKey, for: project.id)
 
         let projectRoot = project.url
         let coordinator = ExecutionCoordinator()
@@ -618,7 +643,6 @@ final class AppStore: ObservableObject {
         let entry = ProjectEntry(url: standardized, result: nil, projectJDK: nil, errorText: nil, isScanning: true)
         projects.append(entry)
         selectedProjectID = entry.id
-        selectedConfigurationKey = nil
         persistProjects()
         rescan(entryID: entry.id)
     }
@@ -686,14 +710,15 @@ final class AppStore: ObservableObject {
         builds.removeValue(forKey: id)
         commandLineSettings.removeValue(forKey: id)
         detailModes.removeValue(forKey: id)
+        configurationSelections.removeValue(forKey: id)
         projects.removeAll { $0.id == id }
         if selectedProjectID == id {
             selectedProjectID = projects.first?.id
-            selectedConfigurationKey = nil
         }
         persistProjects()
         persistCommandLineSettings()
         persistDetailModes()
+        persistConfigurationSelections()
     }
 
     func rescan(entryID: String) {
@@ -730,9 +755,6 @@ final class AppStore: ObservableObject {
 
         if selectedProjectID == nil {
             selectedProjectID = path
-        }
-        if selectedProjectID == path, selectedConfigurationKey == nil {
-            selectedConfigurationKey = result.configurations.first?.uniqueKey
         }
     }
 
@@ -828,5 +850,32 @@ final class AppStore: ObservableObject {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = try? JSONEncoder().encode(detailModes) else { return }
         try? data.write(to: Self.detailModesURL, options: .atomic)
+    }
+
+    private func setSelectedConfiguration(_ key: String?, for projectID: String) {
+        var updated = configurationSelections
+        if let key {
+            guard updated[projectID] != key else { return }
+            updated[projectID] = key
+        } else {
+            guard updated.removeValue(forKey: projectID) != nil else { return }
+        }
+        configurationSelections = updated
+        persistConfigurationSelections()
+    }
+
+    private func loadConfigurationSelections() {
+        guard let data = try? Data(contentsOf: Self.configurationSelectionsURL),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return
+        }
+        configurationSelections = decoded
+    }
+
+    private func persistConfigurationSelections() {
+        let directory = Self.configurationSelectionsURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(configurationSelections) else { return }
+        try? data.write(to: Self.configurationSelectionsURL, options: .atomic)
     }
 }
