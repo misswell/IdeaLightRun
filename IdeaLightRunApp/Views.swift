@@ -2132,6 +2132,16 @@ private func hotReloadStateColor(_ state: HotReloadState) -> Color {
 /// 搜索与筛选语义不同：搜索只高亮、可在匹配间跳转，不改显示的行；
 /// 筛选把未命中的行从显示里过滤掉。
 struct LogConsoleView: View {
+    let model: LogViewModel
+
+    var body: some View {
+        // 重跑会换一个日志模型。按模型重建控制台，避免沿用上次的行号、文本和筛选草稿。
+        LogConsoleContent(model: model)
+            .id(ObjectIdentifier(model))
+    }
+}
+
+private struct LogConsoleContent: View {
     @ObservedObject var model: LogViewModel
     @State private var searchDraft = ""
     @State private var filterDraft = ""

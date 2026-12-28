@@ -74,7 +74,11 @@ jobs:
           security list-keychains -d user -s "$keychain_path"
           security find-identity -v -p codesigning "$keychain_path"
 
-          IDEALIGHTRUN_VERSION="${GITHUB_REF_NAME#v}" \
+          # Beta 标签带后缀，App 与更新器仍使用纯数字版本号。
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION%%-beta.*}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          IDEALIGHTRUN_VERSION="$VERSION" \
           IDEALIGHTRUN_DEVELOPER_ID="$APPLE_DEVELOPER_ID" \
           IDEALIGHTRUN_TEAM_ID="$APPLE_TEAM_ID" \
           IDEALIGHTRUN_APPLE_API_KEY_PATH="$notary_key_path" \
@@ -86,7 +90,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
           archive="dist/IdeaLightRun-${VERSION}-universal.zip"
           [ -f "$archive" ] || { echo "缺少发布产物 $archive" >&2; exit 1; }
 
@@ -105,6 +108,7 @@ jobs:
           EOF
 
           gh release create "$GITHUB_REF_NAME" \
+            --prerelease="${{ contains(github.ref_name, '-beta.') }}" \
             --title "IdeaLightRun ${GITHUB_REF_NAME}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --generate-notes \

@@ -13,6 +13,7 @@ let package = Package(
         .executableTarget(name: "IdeaLightRunApp", dependencies: ["IdeaLightRunCore", "IdeaLightRunUpdate"], path: "IdeaLightRunApp"),
         // 进程外安装助手：主 app 退出后由它替换 bundle 并重启。
         .executableTarget(name: "IdeaLightRunUpdater", dependencies: ["IdeaLightRunUpdate"], path: "IdeaLightRunUpdater"),
+        .testTarget(name: "IdeaLightRunAppTests", dependencies: ["IdeaLightRunApp", "IdeaLightRunCore"]),
         .testTarget(name: "IdeaLightRunCoreTests", dependencies: ["IdeaLightRunCore"], path: "Tests/IdeaLightRunCoreTests"),
         .testTarget(name: "IdeaLightRunUpdateTests", dependencies: ["IdeaLightRunUpdate"], path: "Tests/IdeaLightRunUpdateTests")
     ],
